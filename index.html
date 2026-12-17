@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instant 3D print estimate</title>
+<meta name="claude:search" content="A customer-facing instant price estimate for 3D printing. A visitor uploads an STL or 3MF model, picks a material, strength and quantity, sees a rotating 3D preview with size, volume, estimated filament weight and print time, and gets an estimated price range. They can then send a quote request. Also called a 3D printing price calculator or online print quote form.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#56606b,#a3adb8);--line:light-dark(#dde2e7,#2b333b);--card:light-dark(#f4f6f8,#171d23);--field:light-dark(#ffffff,#0c1014);--acc:#ffd84a;--accink:#101418;--bad:light-dark(#b3261e,#ff8a80);--stage:light-dark(#eef1f4,#0b0e12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,36px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-bottom:8px}
+.shop{font-weight:700;color:var(--mute);margin:0 0 4px;font-size:15px}
+.shop .logo{display:block;height:clamp(64px,9vw,96px);width:auto;border-radius:12px;margin-bottom:12px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+.sub{color:var(--mute);margin:8px 0 0;max-width:62ch}
+h2{font-size:18px;margin:0 0 10px;font-weight:800}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:960px){.main{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.side{position:sticky;top:16px;align-self:start}}
+.stage{position:relative;border-radius:18px;background:var(--stage);border:1px solid var(--line);aspect-ratio:4/3;min-height:280px;overflow:hidden}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.stage.over{outline:3px dashed var(--ink);outline-offset:-10px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+.empty p{margin:6px 0 0;color:var(--mute)}
+.empty svg{width:min(220px,50%);height:auto}
+.dims{position:absolute;left:12px;bottom:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px}
+.dims span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:hover,.btn:hover{border-color:var(--mute)}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acc{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.x{min-width:44px;padding:0;background:transparent;border-color:transparent;color:var(--mute);font-size:22px}
+.x:hover{color:var(--bad)}
+:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;min-height:44px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-bottom:4px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.parts{display:grid;gap:10px;margin-top:16px}
+.part{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);cursor:pointer}
+.part.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.pg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,.6fr) 44px;gap:8px;align-items:end}
+@media(max-width:640px){.pg{grid-template-columns:repeat(3,minmax(0,1fr)) 44px}.pg .nm{grid-column:1/4}.pg .x{grid-column:4;grid-row:1}}
+.nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm small{color:var(--mute);font-size:13px}
+.pi{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:14px;color:var(--mute)}
+.pi b{color:var(--ink)}
+.pi .pr{margin-left:auto;color:var(--ink);font-weight:800}
+.warn{color:var(--bad);font-size:14px;margin:6px 0 0}
+.sum{border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+.slab{background:var(--acc);color:var(--accink);padding:20px 22px}
+.slab .k{font-weight:700;font-size:14px}
+.slab .big{font-size:clamp(36px,5.5vw,52px);font-weight:800;line-height:1.05;letter-spacing:-.02em}
+.slab .note{font-size:14px;margin-top:4px}
+.lines{padding:14px 22px;display:grid;gap:6px;background:var(--card);font-size:15px}
+.lines div{display:flex;justify-content:space-between;gap:12px}
+.form{padding:16px 22px 20px;background:var(--card);border-top:1px solid var(--line);display:grid;gap:10px}
+.small{font-size:13px;color:var(--mute);margin:0}
+.msg{font-size:14px;margin:0}
+.msg.bad{color:var(--bad)}
+.copybox{display:none}.copybox.on{display:block}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:8px}
+.how div{border-top:3px solid var(--ink);padding-top:10px}
+.how b{display:block;font-size:17px}
+.how p{margin:4px 0 0;color:var(--mute);font-size:15px}
+footer.band{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <p class="shop" id="shopname"></p>
+  <h1>Instant 3D print estimate</h1>
+  <p class="sub">Upload your model, choose a material and see an estimated price in seconds. We confirm the exact price after slicing your file.</p>
+</div></header>
+
+<main class="band" style="padding-top:8px"><div class="wrap main">
+  <section>
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="3D preview of the uploaded model"></canvas>
+      <div class="empty" id="empty">
+        <div>
+          <svg viewBox="0 0 220 150" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" opacity=".55"><path d="M110 20 170 52 110 84 50 52Z"/><path d="M50 52v50l60 32V84M170 52v50l-60 32"/></g><path d="M110 98v-40m-16 16 16-16 16 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <b>Drop your STL or 3MF file here</b>
+          <p>or</p>
+          <div class="row" style="justify-content:center;margin-top:8px">
+            <label class="btn acc" for="file" style="margin:0;color:var(--accink)">Choose files</label>
+          </div>
+          <p class="hint">Files stay on your device. Nothing is uploaded until you send a request.</p>
+        </div>
+      </div>
+      <div class="dims" id="dims"></div>
+    </div>
+    <input id="file" type="file" multiple accept=".stl,.3mf" style="position:absolute;width:1px;height:1px;opacity:0;min-height:0;padding:0">
+    <p class="msg" id="msg" role="status"></p>
+
+    <div class="parts" id="parts"></div>
+    <div class="row" style="margin-top:12px" id="addrow" hidden>
+      <label class="btn" for="file" style="margin:0">+ Add another file</label>
+      <span class="hint" style="margin:0">Drag the preview to turn it. Click a part to preview it.</span>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="sum">
+      <div class="slab">
+        <div class="k">Estimated price</div>
+        <div class="big" id="total">₹0</div>
+        <div class="note" id="tnote">Upload a model to see a price</div>
+      </div>
+      <div class="lines" id="lines"></div>
+      <div class="form">
+        <h2 style="margin:0">Request an exact quote</h2>
+        <div><label for="cname">Your name</label><input id="cname" autocomplete="name"></div>
+        <div><label for="cphone">Phone</label><input id="cphone" inputmode="tel" autocomplete="tel"></div>
+        <div><label for="cnote">Anything else (colour, deadline, finish)</label><textarea id="cnote"></textarea></div>
+        <div class="row">
+          <a class="btn pri" id="wa" target="_blank" rel="noopener" hidden>Send on WhatsApp</a>
+          <button type="button" id="copy">Copy request</button>
+        </div>
+        <p class="small" id="contact"></p>
+        <p class="msg" id="fmsg" role="status"></p>
+        <textarea id="copybox" class="copybox" rows="7" aria-label="Request text"></textarea>
+      </div>
+    </div>
+  </aside>
+</div></main>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>How the estimate works</h2>
+  <div class="how">
+    <div><b>Weight from your model</b><p>We measure the model's volume and surface, then work out the plastic needed for walls and infill.</p></div>
+    <div><b>Supports</b><p>Faces that hang over empty space need supports. We find them in your model, as it is oriented in the file, and add the support plastic.</p></div>
+    <div><b>Time from weight</b><p>Print time is estimated from the weight using our printers' real speeds.</p></div>
+    <div><b>Price from both</b><p>Material per gram plus machine time per hour. The range allows for supports and slicer settings.</p></div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap" id="foot"></div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+/* ===== Shop settings: edit these ===== */
+const SHOP = {
+  name: 'The FutureTeck!', // business name shown at the top and in requests
+  logo: 'logo.png',    // logo image next to this page (leave '' for none)
+  whatsapp: '918169383132', // WhatsApp number with country code, digits only, e.g. 919800000000
+  contact: 'Phone / WhatsApp: +91 81693 83132', // optional line: phone, email or address
+  note: 'This is an estimate. The final price is confirmed after we slice your model.'
+};
+// Rates in rupees. d = density g/cm3. Same rates as the shop's quotation tool.
+const MATS = [
+  {n:'PLA',   g:3,  h:20, d:1.24, c:'#f2efe6'},
+  {n:'PETG',  g:5,  h:20, d:1.27, c:'#bcd9ee'},
+  {n:'ABS',   g:8,  h:20, d:1.04, c:'#e8e8e8'},
+  {n:'TPU',   g:6,  h:20, d:1.21, c:'#5b6570'},
+  {n:'Resin', g:10, h:20, d:1.12, c:'#c9b8f0', resin:true}
+];
+const STRENGTH = [
+  {n:'Standard (15% infill)', f:0.15},
+  {n:'Strong (40% infill)',   f:0.40},
+  {n:'Solid (100%)',          f:1.00}
+];
+// Estimate model. Calibrated on 8 models sliced in Bambu Studio for the A1
+// (0.20mm Standard, PLA, tree supports): weight within about 7%, time within about 35%.
+const EST = {
+  shell: 0.95,       // mm of solid walls/top/bottom around the surface
+  flow: 0.90,        // fitted factor from geometry to sliced grams
+  timeA: 1.27,       // FDM print minutes = baseMin + timeA * grams^timeP
+  timeP: 1.113,
+  supMinPerGram: 3.5,// support plastic prints slower
+  baseMin: 6,        // FDM warm-up and calibration minutes
+  resinLayer: 0.05,  // mm per resin layer
+  resinSecLayer: 9,  // seconds per resin layer
+  resinBaseMin: 10,
+  spread: 0.10,      // +/- range shown to the customer (most test models priced within 10%)
+  round: 5,          // round the range to nearest rupees
+  bed: [256,256,256],// largest printable size in mm
+  // Supports: any downward face flatter than supAngle (degrees from horizontal) needs support,
+  // as Bambu Studio's support threshold does. Support plastic = column under the overhang x supFill,
+  // plus a denser interface layer of supIface mm under it.
+  supAngle: 30,      // Bambu Studio's default support threshold
+  supFill: 0.11,
+  supIface: 0.6,
+  supMinArea: 5,     // cm2: smaller overhangs are bridged, no supports
+  resinSup: 0.04     // resin supports are thin pins
+};
+/* ===================================== */
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=x=>'₹'+Math.round(x).toLocaleString('en-IN');
+const r10=x=>Math.max(EST.round,Math.round(x/EST.round)*EST.round);
+const hm=m=>{m=Math.round(m);const h=Math.floor(m/60);return h?`${h}h ${m%60}m`:`${m}m`};
+const fmt=(x,d=1)=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:d});
+const UNITS={mm:1,cm:10,inch:25.4};
+
+let parts=[];let sel=-1;
+
+if(SHOP.name){$('shopname').textContent=SHOP.name;document.title=SHOP.name+' · Instant 3D print estimate'}
+if(SHOP.logo){const im=new Image();im.className='logo';im.alt=SHOP.name||'Logo';im.onload=()=>{$('shopname').replaceChildren(im)};im.src=SHOP.logo}
+$('contact').textContent=SHOP.contact||'';
+$('foot').textContent=(SHOP.name?SHOP.name+' · ':'')+SHOP.note;
+if(!SHOP.whatsapp)$('copy').classList.add('pri');
+
+/* ---------- mesh reading ---------- */
+function statsFrom(pos){ // pos: Float32Array of xyz per vertex, 9 per triangle
+  let vol=0,area=0,mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<pos.length;i+=9){
+    const ax=pos[i],ay=pos[i+1],az=pos[i+2],bx=pos[i+3],by=pos[i+4],bz=pos[i+5],cx=pos[i+6],cy=pos[i+7],cz=pos[i+8];
+    vol+=(ax*(by*cz-bz*cy)-ay*(bx*cz-bz*cx)+az*(bx*cy-by*cx))/6;
+    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az;
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    area+=Math.sqrt(nx*nx+ny*ny+nz*nz)/2;
+    for(let k=0;k<9;k+=3)for(let j=0;j<3;j++){const v=pos[i+k+j];if(v<mn[j])mn[j]=v;if(v>mx[j])mx[j]=v}
+  }
+  // overhangs: downward faces flatter than the threshold, not resting on the bed
+  // a face tilted less than supAngle from horizontal needs support
+  const lim=-Math.cos(EST.supAngle*Math.PI/180);let ohArea=0,ohCol=0;
+  for(let i=0;i<pos.length;i+=9){
+    const ax=pos[i],ay=pos[i+1],az=pos[i+2],bx=pos[i+3],by=pos[i+4],bz=pos[i+5],cx=pos[i+6],cy=pos[i+7],cz=pos[i+8];
+    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az;
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,len=Math.sqrt(nx*nx+ny*ny+nz*nz);
+    if(!len||nz/len>lim)continue;
+    const h=(az+bz+cz)/3-mn[2];if(h<0.3)continue;
+    const proj=-nz/2; // area seen from below
+    ohArea+=proj;ohCol+=proj*h;
+  }
+  return {vol:Math.abs(vol),area,size:[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]],tris:pos.length/9,ohArea,ohCol};
+}
+function readSTL(buf){
+  const dv=new DataView(buf);
+  if(buf.byteLength>=84){
+    const n=dv.getUint32(80,true);
+    if(84+n*50===buf.byteLength){
+      const pos=new Float32Array(n*9);
+      for(let t=0;t<n;t++){const o=84+t*50+12;for(let k=0;k<9;k++)pos[t*9+k]=dv.getFloat32(o+k*4,true)}
+      return pos;
+    }
+  }
+  const txt=new TextDecoder().decode(buf);
+  const re=/vertex\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)/g;const a=[];let m;
+  while((m=re.exec(txt)))a.push(+m[1],+m[2],+m[3]);
+  if(!a.length||a.length%9)throw new Error('This STL file could not be read.');
+  return new Float32Array(a);
+}
+/* 3MF: objects can be meshes or groups of components in other files, each with a
+   transform (scale, rotation, position). Build items place objects on the plate.
+   Returns one triangle array per placed object, in millimetres. */
+const attr=(tag,n)=>{const m=tag.match(new RegExp('(?:^|\\s)'+n+'="([^"]*)"'));return m?m[1]:null};
+const I3=[1,0,0,0,1,0,0,0,1,0,0,0];
+const tf=s=>{const a=(s||'').trim().split(/\s+/).map(Number);return a.length===12&&a.every(isFinite)?a:I3};
+// apply a first, then b (3MF row-vector convention)
+const mul=(a,b)=>[
+  a[0]*b[0]+a[1]*b[3]+a[2]*b[6], a[0]*b[1]+a[1]*b[4]+a[2]*b[7], a[0]*b[2]+a[1]*b[5]+a[2]*b[8],
+  a[3]*b[0]+a[4]*b[3]+a[5]*b[6], a[3]*b[1]+a[4]*b[4]+a[5]*b[7], a[3]*b[2]+a[4]*b[5]+a[5]*b[8],
+  a[6]*b[0]+a[7]*b[3]+a[8]*b[6], a[6]*b[1]+a[7]*b[4]+a[8]*b[7], a[6]*b[2]+a[7]*b[5]+a[8]*b[8],
+  a[9]*b[0]+a[10]*b[3]+a[11]*b[6]+b[9], a[9]*b[1]+a[10]*b[4]+a[11]*b[7]+b[10], a[9]*b[2]+a[10]*b[5]+a[11]*b[8]+b[11]];
+function parseModel(s){
+  const objs={};const ore=/<object\b([^>]*)>([\s\S]*?)<\/object>/g;let m;
+  while((m=ore.exec(s))){
+    const id=attr(m[1],'id'),body=m[2],o={comps:[],V:null,T:null};
+    if(body.indexOf('<mesh')>=0){
+      const v=[],t=[];let q;
+      const vf=/<vertex x="([^"]*)" y="([^"]*)" z="([^"]*)"/g; // usual attribute order: fast
+      while((q=vf.exec(body)))v.push(+q[1],+q[2],+q[3]);
+      const nv=(body.match(/<vertex\b/g)||[]).length;
+      if(v.length/3!==nv){v.length=0;const vre=/<vertex\b([^>]*)\/>/g;while((q=vre.exec(body))){const a=q[1];v.push(+attr(a,'x'),+attr(a,'y'),+attr(a,'z'))}}
+      const tf3=/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g;
+      while((q=tf3.exec(body)))t.push(+q[1],+q[2],+q[3]);
+      const nt=(body.match(/<triangle\b/g)||[]).length;
+      if(t.length/3!==nt){t.length=0;const tre=/<triangle\b([^>]*)\/>/g;while((q=tre.exec(body))){const a=q[1];t.push(+attr(a,'v1'),+attr(a,'v2'),+attr(a,'v3'))}}
+      o.V=new Float64Array(v);o.T=new Uint32Array(t);
+    }
+    const cre=/<component\b([^>]*)\/?>/g;let c;
+    while((c=cre.exec(body)))o.comps.push({id:attr(c[1],'objectid'),path:attr(c[1],'p:path'),M:tf(attr(c[1],'transform'))});
+    objs[id]=o;
+  }
+  const items=[];const ire=/<item\b([^>]*)\/?>/g;
+  while((m=ire.exec(s)))items.push({id:attr(m[1],'objectid'),path:attr(m[1],'p:path'),M:tf(attr(m[1],'transform'))});
+  const u=(attr((s.match(/<model\b[^>]*>/)||[''])[0],'unit')||'millimeter').toLowerCase();
+  return {objs,items,unit:{micron:0.001,millimeter:1,centimeter:10,inch:25.4,foot:304.8,meter:1000}[u]||1};
+}
+/* Parts of one object often overlap. Keep only the triangles of each part that lie outside
+   every other part: that is the outer surface of the combined shape, so its volume and
+   overhangs count shared space once. Inside test: vertical ray parity on a 2D grid. */
+function buildGrid(P){
+  const n=P.length/9;let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+  for(let i=0;i<P.length;i+=3){const x=P[i],y=P[i+1],z=P[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
+  const G=Math.max(1,Math.min(400,Math.ceil(Math.sqrt(n)/2))),cw=(x1-x0)/G||1,ch=(y1-y0)/G||1;
+  const cell=(v,o,w)=>Math.min(G-1,Math.max(0,Math.floor((v-o)/w)));
+  const cnt=new Uint32Array(G*G+1),rng=new Int32Array(n*4);
+  for(let t=0;t<n;t++){const o=t*9;
+    const a=cell(Math.min(P[o],P[o+3],P[o+6]),x0,cw),b=cell(Math.max(P[o],P[o+3],P[o+6]),x0,cw),c=cell(Math.min(P[o+1],P[o+4],P[o+7]),y0,ch),d=cell(Math.max(P[o+1],P[o+4],P[o+7]),y0,ch);
+    rng[t*4]=a;rng[t*4+1]=b;rng[t*4+2]=c;rng[t*4+3]=d;
+    for(let i=a;i<=b;i++)for(let j=c;j<=d;j++)cnt[j*G+i+1]++;
+  }
+  for(let i=1;i<=G*G;i++)cnt[i]+=cnt[i-1];
+  const idx=new Uint32Array(cnt[G*G]),fill=cnt.slice(0,G*G);
+  for(let t=0;t<n;t++)for(let i=rng[t*4];i<=rng[t*4+1];i++)for(let j=rng[t*4+2];j<=rng[t*4+3];j++)idx[fill[j*G+i]++]=t;
+  return {P,x0,y0,z0,x1,y1,z1,G,cw,ch,cnt,idx};
+}
+function insideMesh(g,x,y,z){
+  if(x<g.x0||x>g.x1||y<g.y0||y>g.y1||z<g.z0||z>g.z1)return false;
+  const i=Math.min(g.G-1,Math.floor((x-g.x0)/g.cw)),j=Math.min(g.G-1,Math.floor((y-g.y0)/g.ch)),c0=g.cnt[j*g.G+i],c1=g.cnt[j*g.G+i+1],P=g.P;
+  let hits=0;
+  for(let k=c0;k<c1;k++){const o=g.idx[k]*9;
+    const ax=P[o],ay=P[o+1],bx=P[o+3],by=P[o+4],cx=P[o+6],cy=P[o+7];
+    const d=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);if(!d)continue;
+    const l1=((by-cy)*(x-cx)+(cx-bx)*(y-cy))/d,l2=((cy-ay)*(x-cx)+(ax-cx)*(y-cy))/d,l3=1-l1-l2;
+    if(l1<0||l2<0||l3<0)continue;
+    if(l1*P[o+2]+l2*P[o+5]+l3*P[o+8]>z)hits++;
+  }
+  return (hits&1)===1;
+}
+function unionSurface(meshes){
+  const grids=meshes.map(buildGrid);const keep=[];let total=0;
+  meshes.forEach((P,m)=>{
+    const out=new Float32Array(P.length);let k=0;
+    for(let o=0;o<P.length;o+=9){
+      // tiny offsets keep the test ray off shared vertices and edges
+      const x=(P[o]+P[o+3]+P[o+6])/3+1.3e-4,y=(P[o+1]+P[o+4]+P[o+7])/3+0.7e-4,z=(P[o+2]+P[o+5]+P[o+8])/3;
+      let inside=false;
+      for(let n=0;n<grids.length&&!inside;n++)if(n!==m)inside=insideMesh(grids[n],x,y,z);
+      if(!inside){out.set(P.subarray(o,o+9),k);k+=9}
+    }
+    keep.push(out.subarray(0,k));total+=k;
+  });
+  const R=new Float32Array(total);let k=0;for(const a of keep){R.set(a,k);k+=a.length}
+  return R;
+}
+async function read3MF(file){
+  if(typeof JSZip==='undefined')throw new Error('The 3MF reader did not load. Check your connection and reload.');
+  const zip=await JSZip.loadAsync(file);
+  const files={};
+  for(const n of Object.keys(zip.files).filter(n=>/\.model$/i.test(n)))files['/'+n.replace(/^\//,'')]=parseModel(await zip.file(n).async('string'));
+  const rootName=Object.keys(files).find(n=>/^\/3D\/3dmodel\.model$/i.test(n))||Object.keys(files)[0];
+  if(!rootName)throw new Error('No model found inside this 3MF file.');
+  const root=files[rootName];const S=root.unit;const scale=[S,0,0,0,S,0,0,0,S,0,0,0];
+  const collect=(path,id,M,out,depth)=>{
+    const f=files[path]||files[rootName];const o=f&&f.objs[id];if(!o||depth>8)return;
+    if(o.V&&o.T.length){
+      const V=o.V,T=o.T;
+      const det=M[0]*(M[4]*M[8]-M[5]*M[7])-M[1]*(M[3]*M[8]-M[5]*M[6])+M[2]*(M[3]*M[7]-M[4]*M[6]);
+      if(Math.abs(det)<1e-12)return; // zero-size part
+      const P=new Float32Array(T.length*3);const ord=det<0?[0,2,1]:[0,1,2];
+      for(let i=0;i<T.length;i+=3)for(let k=0;k<3;k++){
+        const j=T[i+ord[k]]*3,x=V[j],y=V[j+1],z=V[j+2],o9=i*3+k*3;
+        P[o9]=x*M[0]+y*M[3]+z*M[6]+M[9];P[o9+1]=x*M[1]+y*M[4]+z*M[7]+M[10];P[o9+2]=x*M[2]+y*M[5]+z*M[8]+M[11];
+      }
+      out.push(P);
+    }
+    for(const c of o.comps)collect(c.path||path,c.id,mul(c.M,M),out,depth+1);
+  };
+  let items=root.items;
+  if(!items.length)items=Object.keys(root.objs).map(id=>({id,path:null,M:I3}));
+  const objects=[];
+  for(const it of items){
+    const out=[];collect(it.path||rootName,it.id,mul(it.M,scale),out,0);
+    if(!out.length)continue;
+    objects.push(out.length===1?out[0]:unionSurface(out));
+  }
+  if(!objects.length)throw new Error('No model found inside this 3MF file.');
+  return objects;
+}
+/* stats for one part made of several placed objects: totals, plus the largest object's size */
+function statsMulti(objects){
+  const all=objects.map(statsFrom);
+  const big=all.reduce((a,b)=>Math.max(...b.size)>Math.max(...a.size)?b:a);
+  const sum=k=>all.reduce((n,s)=>n+s[k],0);
+  return {vol:sum('vol'),area:sum('area'),ohArea:sum('ohArea'),ohCol:sum('ohCol'),tris:sum('tris'),size:big.size,sizes:all.map(s=>s.size),objects:all.length};
+}
+
+/* ---------- estimate ---------- */
+function estimate(p){
+  const m=MATS[p.mat],s=UNITS[p.unit]||1,qty=Math.max(1,Math.round(+p.qty||1));
+  const vol=p.st.vol*s**3/1000, area=p.st.area*s**2/100; // cm3, cm2
+  const size=p.st.size.map(x=>x*s);
+  let grams,mins,sup=0;
+  const col=(p.st.ohCol||0)*s**3/1000, oh=(p.st.ohArea||0)*s**2/100; // cm3 under overhangs, cm2 of overhang
+  if(m.resin){
+    if(p.sup!=='none')sup=col*EST.resinSup*m.d;
+    grams=vol*m.d*1.05+sup;
+    mins=EST.resinBaseMin+size[2]/EST.resinLayer*EST.resinSecLayer/60;
+  }else{
+    const shell=Math.min(vol,area*EST.shell/10);
+    const fill=STRENGTH[p.str].f;
+    if(p.sup!=='none'&&oh>=EST.supMinArea)sup=(col*EST.supFill+oh*EST.supIface/10)*m.d*EST.flow;
+    const g0=(shell+(vol-shell)*fill)*m.d*EST.flow;
+    grams=g0+sup;
+    mins=EST.baseMin+EST.timeA*g0**EST.timeP+sup*EST.supMinPerGram;
+  }
+  const unit=grams*m.g+mins/60*m.h;
+  const bed=[...EST.bed].sort((a,b)=>b-a);
+  const fits=(p.st.sizes||[p.st.size]).every(d=>d.map(x=>x*s).sort((a,b)=>b-a).every((v,i)=>v<=bed[i]));
+  return {m,qty,vol,size,grams,mins,sup,oh,unit,line:unit*qty,fits};
+}
+
+/* ---------- UI ---------- */
+function render(){
+  $('addrow').hidden=!parts.length;
+  $('parts').innerHTML=parts.map((p,i)=>{const e=estimate(p);return `<div class="part${i===sel?' sel':''}" data-i="${i}">
+    <div class="pg">
+      <div class="nm"><b>${esc(p.name)}</b><small>${p.st.objects>1?`${p.st.objects} objects, largest `:''}${fmt(e.size[0])} × ${fmt(e.size[1])} × ${fmt(e.size[2])} mm</small></div>
+      <div><label for="m${i}">Material</label><select id="m${i}" data-k="mat">${MATS.map((m,j)=>`<option value="${j}"${j==p.mat?' selected':''}>${m.n}</option>`).join('')}</select></div>
+      <div><label for="s${i}">Strength</label><select id="s${i}" data-k="str"${e.m.resin?' disabled':''}>${STRENGTH.map((s,j)=>`<option value="${j}"${j==p.str?' selected':''}>${s.n}</option>`).join('')}</select></div>
+      <div><label for="q${i}">Qty</label><input id="q${i}" data-k="qty" type="number" min="1" step="1" inputmode="numeric" value="${esc(p.qty)}"></div>
+      <button class="x" type="button" data-del="${i}" aria-label="Remove ${esc(p.name)}">×</button>
+    </div>
+    <div class="pi"><span>About <b>${fmt(e.grams,0)} g</b>${e.sup>=0.5?` incl. ${fmt(e.sup,0)} g supports`:''}</span><span>About <b>${hm(e.mins)}</b> per piece</span>
+      <span><label for="p${i}" style="display:inline;margin:0 6px 0 0">Supports</label><select id="p${i}" data-k="sup" style="width:auto;min-height:32px;padding:2px 6px"><option value="auto"${p.sup!=='none'?' selected':''}>Auto</option><option value="none"${p.sup==='none'?' selected':''}>None</option></select></span>
+      <span><label for="u${i}" style="display:inline;margin:0 6px 0 0">Units</label><select id="u${i}" data-k="unit" style="width:auto;min-height:32px;padding:2px 6px">${Object.keys(UNITS).map(u=>`<option${u===p.unit?' selected':''}>${u}</option>`).join('')}</select></span>
+      <span class="pr">about ${inr(r10(e.line))}</span></div>
+    ${!e.fits?`<p class="warn">${p.st.objects>1?'A piece is larger':'Larger'} than our print area (${EST.bed.join(' × ')} mm). We can split it into pieces; send a request.</p>`:''}
+    ${p.small?`<p class="warn">This model is very small. If it was drawn in inches or cm, change Units.</p>`:''}
+  </div>`}).join('');
+  summary();
+}
+function summary(){
+  let lo=0,hi=0,mid=0,g=0,mins=0,n=0;
+  const rows=parts.map(p=>{const e=estimate(p);mid+=e.line;g+=e.grams*e.qty;mins+=e.mins*e.qty;n+=e.qty;return e});
+  lo=r10(mid*(1-EST.spread));hi=r10(mid*(1+EST.spread));
+  if(!parts.length){$('total').textContent='₹0';$('tnote').textContent='Upload a model to see a price';$('lines').innerHTML='';updateWA();return}
+  $('total').textContent=inr(r10(mid));
+  $('tnote').textContent=`Likely between ${inr(lo)} and ${inr(hi)} · ${n} piece${n>1?'s':''} · about ${fmt(g,0)} g · about ${hm(mins)} of printing`;
+  const mat=rows.reduce((a,e)=>a+e.grams*e.m.g*e.qty,0),time=rows.reduce((a,e)=>a+e.mins/60*e.m.h*e.qty,0);
+  const sg=rows.reduce((a,e)=>a+e.sup*e.qty,0);
+  $('lines').innerHTML=`<div><span>Material (per gram)</span><span>about ${inr(mat)}</span></div>${sg>=0.5?`<div><span>&nbsp;&nbsp;of which supports</span><span>about ${fmt(sg,0)} g</span></div>`:''}<div><span>Machine time (₹20/hr)</span><span>about ${inr(time)}</span></div><div><span>Likely range (±${Math.round(EST.spread*100)}%)</span><b>${inr(lo)} – ${inr(hi)}</b></div><p class="small">${esc(SHOP.note)}</p>`;
+  updateWA();
+}
+function requestText(){
+  const L=[];L.push(`Hello${SHOP.name?' '+SHOP.name:''}, I would like a quote for 3D printing.`);
+  parts.forEach((p,i)=>{const e=estimate(p);L.push(`${i+1}. ${p.name} – ${e.m.n}${e.m.resin?'':', '+STRENGTH[p.str].n}, qty ${e.qty}, supports ${p.sup==='none'?'none':'auto'}, ${fmt(e.size[0])}×${fmt(e.size[1])}×${fmt(e.size[2])} mm, about ${fmt(e.grams,0)} g`)});
+  if(parts.length){const mid=parts.reduce((a,p)=>a+estimate(p).line,0);L.push(`Website estimate: about ${inr(r10(mid))} (${inr(r10(mid*(1-EST.spread)))} – ${inr(r10(mid*(1+EST.spread)))})`)}
+  const nm=$('cname').value.trim(),ph=$('cphone').value.trim(),nt=$('cnote').value.trim();
+  if(nm)L.push(`Name: ${nm}`);if(ph)L.push(`Phone: ${ph}`);if(nt)L.push(`Notes: ${nt}`);
+  L.push('I will send the model file in this chat.');
+  return L.join('\n');
+}
+function updateWA(){
+  const a=$('wa');
+  if(!SHOP.whatsapp){a.hidden=true;return}
+  a.hidden=false;a.href='https://wa.me/'+SHOP.whatsapp.replace(/\D/g,'')+'?text='+encodeURIComponent(requestText());
+}
+['cname','cphone','cnote'].forEach(id=>$(id).addEventListener('input',updateWA));
+$('copy').addEventListener('click',async()=>{
+  const t=requestText();
+  if(!parts.length){$('fmsg').textContent='Add a model first.';$('fmsg').className='msg bad';return}
+  try{await navigator.clipboard.writeText(t);$('fmsg').textContent='Request copied. Paste it into WhatsApp or email to us, and attach your model file.';$('fmsg').className='msg';$('copybox').classList.remove('on')}
+  catch(e){const b=$('copybox');b.value=t;b.classList.add('on');b.focus();b.select();$('fmsg').textContent='Copy was blocked: the text is selected below, copy it with Ctrl+C or long-press.';$('fmsg').className='msg'}
+});
+$('parts').addEventListener('input',e=>{
+  const k=e.target.dataset.k;if(!k)return;const i=+e.target.closest('.part').dataset.i;
+  parts[i][k]=k==='unit'?e.target.value:e.target.value;
+  if(k==='mat'||k==='unit'||k==='str'||k==='sup'){render();if(i===sel)show(i)}else{
+    const e2=estimate(parts[i]);const pr=e.target.closest('.part').querySelector('.pr');pr.textContent=`about ${inr(r10(e2.line))}`;summary()}
+});
+$('parts').addEventListener('click',e=>{
+  if(e.target.dataset?.del!=null){const i=+e.target.dataset.del;parts.splice(i,1);if(sel>=parts.length)sel=parts.length-1;render();show(sel);return}
+  if(e.target.closest('select,input,label'))return;
+  const c=e.target.closest('.part');if(c){sel=+c.dataset.i;render();show(sel)}
+});
+
+async function addFiles(list){
+  const files=[...list];if(!files.length)return;
+  $('msg').textContent='Reading '+files.map(f=>f.name).join(', ')+'…';$('msg').className='msg';
+  const errs=[];
+  for(const f of files){
+    try{
+      let objects;
+      if(/\.stl$/i.test(f.name))objects=[readSTL(await f.arrayBuffer())];
+      else if(/\.3mf$/i.test(f.name))objects=await read3MF(f);
+      else throw new Error(`${f.name}: please upload an STL or 3MF file.`);
+      const base=f.name.replace(/\.(stl|3mf)$/i,'');
+      const st=statsMulti(objects);
+      if(st.tris&&st.vol>0){
+        const pos=objects.length===1?objects[0]:(()=>{const P=new Float32Array(objects.reduce((n,a)=>n+a.length,0));let k=0;for(const a of objects){P.set(a,k);k+=a.length}return P})();
+        parts.push({name:base,pos,st,mat:0,str:0,sup:'auto',qty:1,unit:'mm',small:Math.max(...st.size)<5});
+      }else errs.push(`${f.name}: no solid model found.`);
+    }catch(e){errs.push(e.message||String(e))}
+  }
+  sel=parts.length-1;render();show(sel);
+  $('msg').textContent=errs.join(' ');$('msg').className='msg'+(errs.length?' bad':'');
+}
+$('file').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
+const stage=$('stage');
+['dragenter','dragover'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.remove('over')}));
+stage.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+
+/* ---------- 3D preview ---------- */
+let R=null;
+function initGL(){
+  if(R||typeof THREE==='undefined')return R;
+  const cv=$('cv');
+  const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  const scene=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(35,1,0.1,10000);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x445566,0.9));
+  const sun=new THREE.DirectionalLight(0xffffff,0.8);sun.position.set(1,1.5,2);scene.add(sun);
+  const holder=new THREE.Group();scene.add(holder);
+  const grid=new THREE.GridHelper(1,10,0x8892a0,0xc3cad3);grid.material.transparent=true;grid.material.opacity=.5;scene.add(grid);
+  R={renderer,scene,cam,holder,grid,rx:-0.5,ry:0.6,dist:100,mesh:null,auto:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+  const size=()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()};
+  const ro=new ResizeObserver(size);ro.observe(cv);
+  let drag=null;
+  cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};R.auto=false;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;R.ry+=(e.clientX-drag.x)*0.01;R.rx=Math.max(-1.5,Math.min(0.6,R.rx+(e.clientY-drag.y)*0.01));drag={x:e.clientX,y:e.clientY};draw()});
+  cv.addEventListener('pointerup',()=>{drag=null;cv.style.cursor='grab'});
+  cv.addEventListener('wheel',e=>{if(!R.mesh)return;e.preventDefault();R.dist*=e.deltaY>0?1.1:0.9;draw()},{passive:false});
+  const loop=()=>{if(R.auto&&R.mesh){R.ry+=0.006;draw()}requestAnimationFrame(loop)};loop();
+  size();
+  return R;
+}
+function draw(){
+  if(!R)return;const {cam,holder,renderer,scene}=R;
+  holder.rotation.set(0,R.ry,0);
+  cam.position.set(0,Math.sin(-R.rx)*R.dist,Math.cos(R.rx)*R.dist);cam.lookAt(0,R.h/2||0,0);
+  renderer.render(scene,cam);
+}
+function show(i){
+  $('empty').hidden=parts.length>0;
+  const p=parts[i];
+  $('dims').innerHTML=p?(()=>{const e=estimate(p);return `<span>${fmt(e.size[0])} × ${fmt(e.size[1])} × ${fmt(e.size[2])} mm</span><span>${fmt(e.vol)} cm³</span><span>${e.m.n}</span>`})():'';
+  if(!initGL()){if(p)$('msg').textContent='3D preview is not available here, but the estimate still works.';return}
+  if(R.mesh){R.holder.remove(R.mesh);R.mesh.geometry.dispose();R.mesh=null}
+  if(!p){draw();return}
+  const s=UNITS[p.unit]||1;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p.pos,3));
+  g.computeVertexNormals();g.computeBoundingBox();
+  const bb=g.boundingBox,c=new THREE.Vector3();bb.getCenter(c);
+  // models are Z-up; show them Y-up, resting on the grid
+  const mat=new THREE.MeshStandardMaterial({color:MATS[p.mat].c,roughness:.55,metalness:.05,flatShading:false});
+  const mesh=new THREE.Mesh(g,mat);
+  mesh.rotation.x=-Math.PI/2;mesh.position.set(-c.x*s,-bb.min.z*s,c.y*s);mesh.scale.setScalar(s);
+  R.holder.add(mesh);R.mesh=mesh;
+  const sz=[(bb.max.x-bb.min.x)*s,(bb.max.y-bb.min.y)*s,(bb.max.z-bb.min.z)*s];const big=Math.max(...sz);
+  R.h=sz[2];R.dist=big*3.4;
+  R.grid.scale.setScalar(Math.max(big*1.6,20));
+  R.cam.near=big/100;R.cam.far=big*50;R.cam.updateProjectionMatrix();
+  draw();
+}
+render();
+}
+</script>
+</body>
+</html>
